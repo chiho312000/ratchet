@@ -147,6 +147,7 @@ A flag in the required command is part of the family: `require: go test -race` i
 
 - **Antigravity**: No argument filter on `run_command`; PreToolUse fails closed on non-JSON/non-zero output (Ratchet exits 0 silently on allow/error); PostToolUse reads `Command exited with code N.` from the step's `output.txt`.
 - **Codex CLI**: Approve repo hooks via `/hooks` on first run.
+- **Hermes Agent**: Hooks live in the user-level `config.yaml` of the Hermes home, not in the repo; the repo is found from the payload's `cwd`, which is the directory Hermes was started in (a terminal call's absolute `workdir` wins). `--harness all` does not include Hermes. Approve the hook commands on first run (or `--accept-hooks`). `post_tool_call` and warnings cannot show a message to the model; only blocks (`pre_tool_call`, `pre_verify`) are reported.
 - **OpenCode & Windsurf**: Enforce pre/post tool calls natively; finish/commit rules are checked via `ratchet check` and CI because neither exposes a synchronous stop-blocking hook yet.
 
 ---

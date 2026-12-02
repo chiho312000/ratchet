@@ -146,8 +146,11 @@ allow (no rules matched) [dry-run — command not executed]
 | **GitHub Copilot CLI** (`copilot`) | `.github/hooks/ratchet.json` | Deny | Yes | `agentStop` | `copilot[:model]` |
 | **OpenCode** (`opencode`) | `.opencode/plugins/ratchet.ts` | `tool.execute.before` | `tool.execute.after` | `ratchet check` / CI\* | `opencode[:provider/model]` |
 | **Windsurf** (`windsurf`) | `.windsurf/hooks.json` | Deny (exit 2) | `post_run_command` | `ratchet check` / CI\* | `.ratchet/models.yaml` |
+| **Hermes Agent** (`hermes`) | Hermes home `config.yaml` (user-wide)\*\* | `pre_tool_call` (terminal, files, patch) | `post_tool_call` | `pre_verify` | — |
 
 \*OpenCode and Windsurf enforce pre/post tool calls natively; finish/commit rules run via `ratchet check` and CI. Any custom LLM CLI can be added via `.ratchet/models.yaml`.
+
+\*\*Hermes reads shell hooks only from the user-level `config.yaml` in its home (`$HERMES_HOME`, else `~/.hermes`, or `%LOCALAPPDATA%\hermes` on Windows; default profile only), so Ratchet's three entries apply to every repo and do nothing where no rules exist. The payload's `cwd` is the directory Hermes was started in, so start Hermes inside the repo; a gateway or Desktop session started elsewhere is not covered. `--harness all` skips Hermes; name it with `--harness hermes`. Hermes asks you to approve each new hook command on first use (or start it with `--accept-hooks`). Ratchet rewrites the YAML, so comments are lost; the first original is kept as `config.yaml.ratchet-bak` and restored by `ratchet uninstall` when nothing else changed. The entries are removed when the last repo is uninstalled.
 
 ---
 

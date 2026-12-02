@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::settings::{handlers_for, hook_stamp, SyncReport};
-use crate::{amp, antigravity, codex, copilot, cursor, gemini, opencode, paths, settings, state, windsurf};
+use crate::{amp, antigravity, codex, copilot, cursor, gemini, hermes, opencode, paths, settings, state, windsurf};
 
 /// Every coding-agent harness supported by Ratchet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -31,6 +31,7 @@ pub enum HarnessId {
     Copilot,
     OpenCode,
     Windsurf,
+    Hermes,
 }
 
 /// Lifecycle hook capabilities supported natively by a harness.
@@ -47,8 +48,8 @@ pub struct HarnessCapabilities {
 }
 
 impl HarnessId {
-    /// All 9 supported harnesses in canonical order.
-    pub const ALL: [HarnessId; 9] = [
+    /// All supported harnesses in canonical order.
+    pub const ALL: [HarnessId; 10] = [
         HarnessId::Claude,
         HarnessId::Antigravity,
         HarnessId::Codex,
@@ -58,6 +59,7 @@ impl HarnessId {
         HarnessId::Copilot,
         HarnessId::OpenCode,
         HarnessId::Windsurf,
+        HarnessId::Hermes,
     ];
 
     /// Canonical lowercase CLI identifier (`--harness <id>`).
@@ -72,6 +74,7 @@ impl HarnessId {
             HarnessId::Copilot => "copilot",
             HarnessId::OpenCode => "opencode",
             HarnessId::Windsurf => "windsurf",
+            HarnessId::Hermes => "hermes",
         }
     }
 
@@ -87,6 +90,7 @@ impl HarnessId {
             HarnessId::Copilot => "GitHub Copilot CLI",
             HarnessId::OpenCode => "OpenCode",
             HarnessId::Windsurf => "Windsurf",
+            HarnessId::Hermes => "Hermes Agent",
         }
     }
 
@@ -102,6 +106,7 @@ impl HarnessId {
             "copilot" | "github-copilot" | "copilot-cli" | "gh-copilot" => Some(HarnessId::Copilot),
             "opencode" | "open-code" => Some(HarnessId::OpenCode),
             "windsurf" | "cascade" | "codeium" => Some(HarnessId::Windsurf),
+            "hermes" | "hermes-agent" | "hermesagent" => Some(HarnessId::Hermes),
             _ => None,
         }
     }
@@ -123,8 +128,10 @@ impl HarnessId {
                 continue;
             }
             if token.eq_ignore_ascii_case("all") {
+                // `all` means the repo-scoped harnesses. A user-wide harness
+                // edits a file outside the repo, so it must be named.
                 for id in Self::ALL {
-                    if !out.contains(&id) {
+                    if !id.is_user_wide() && !out.contains(&id) {
                         out.push(id);
                     }
                 }
@@ -149,7 +156,15 @@ impl HarnessId {
         Ok(out)
     }
 
+    /// True when the hooks live in a user-level file, not in the repo. `all`
+    /// does not select such a harness; `--harness <id>` does.
+    pub const fn is_user_wide(self) -> bool {
+        matches!(self, HarnessId::Hermes)
+    }
+
     /// Repo-relative path to this harness's hooks config or plugin file.
+    /// For a user-wide harness (see [`HarnessId::is_user_wide`]) this is a
+    /// display path, not a path inside the repo.
     pub fn hooks_rel_path(self) -> &'static str {
         adapter(self).hooks_rel_path()
     }
@@ -233,7 +248,7 @@ impl fmt::Display for HarnessId {
     }
 }
 
-/// Uniform adapter interface implemented for all 9 harnesses.
+/// Uniform adapter interface implemented for every harness.
 pub trait HarnessAdapter: Sync {
     fn id(&self) -> HarnessId;
     fn hooks_rel_path(&self) -> &'static str;
@@ -273,10 +288,11 @@ pub fn adapter(id: HarnessId) -> &'static dyn HarnessAdapter {
         HarnessId::Copilot => &COPILOT_ADAPTER,
         HarnessId::OpenCode => &OPENCODE_ADAPTER,
         HarnessId::Windsurf => &WINDSURF_ADAPTER,
+        HarnessId::Hermes => &HERMES_ADAPTER,
     }
 }
 
-/// All 9 harness adapters in canonical order.
+/// All harness adapters in canonical order.
 pub fn all() -> &'static [&'static dyn HarnessAdapter] {
     &ALL_ADAPTERS
 }
@@ -627,6 +643,7 @@ struct AmpAdapter;
 struct CopilotAdapter;
 struct OpenCodeAdapter;
 struct WindsurfAdapter;
+struct HermesAdapter;
 
 static CLAUDE_ADAPTER: ClaudeAdapter = ClaudeAdapter;
 static ANTIGRAVITY_ADAPTER: AntigravityAdapter = AntigravityAdapter;
@@ -637,8 +654,9 @@ static AMP_ADAPTER: AmpAdapter = AmpAdapter;
 static COPILOT_ADAPTER: CopilotAdapter = CopilotAdapter;
 static OPENCODE_ADAPTER: OpenCodeAdapter = OpenCodeAdapter;
 static WINDSURF_ADAPTER: WindsurfAdapter = WindsurfAdapter;
+static HERMES_ADAPTER: HermesAdapter = HermesAdapter;
 
-static ALL_ADAPTERS: [&'static dyn HarnessAdapter; 9] = [
+static ALL_ADAPTERS: [&'static dyn HarnessAdapter; 10] = [
     &CLAUDE_ADAPTER,
     &ANTIGRAVITY_ADAPTER,
     &CODEX_ADAPTER,
@@ -648,6 +666,7 @@ static ALL_ADAPTERS: [&'static dyn HarnessAdapter; 9] = [
     &COPILOT_ADAPTER,
     &OPENCODE_ADAPTER,
     &WINDSURF_ADAPTER,
+    &HERMES_ADAPTER,
 ];
 
 const FULL_CAPS: HarnessCapabilities = HarnessCapabilities {
@@ -985,6 +1004,48 @@ impl HarnessAdapter for WindsurfAdapter {
     }
 }
 
+/// Hermes keeps shell hooks only in the user-level `config.yaml`, so this
+/// adapter is user-wide: see [`crate::hermes`].
+impl HarnessAdapter for HermesAdapter {
+    fn id(&self) -> HarnessId { HarnessId::Hermes }
+    fn hooks_rel_path(&self) -> &'static str { hermes::CONFIG_DISPLAY }
+    fn repo_markers(&self) -> &'static [&'static str] { &hermes::REPO_MARKERS }
+    // No PATH fallback: a `hermes` binary alone must not make Ratchet edit a
+    // user-level file during auto-detection.
+    fn path_binaries(&self) -> &'static [&'static str] { &[] }
+    fn capabilities(&self) -> HarnessCapabilities {
+        HarnessCapabilities { pre_tool_use: true, post_tool_use: true, stop_block: true, session_start: false }
+    }
+    fn detect_in_repo(&self, root: &Path) -> Vec<&'static str> {
+        detect_markers(root, &[(".hermes.md", false), ("HERMES.md", false), (".hermes", true)])
+    }
+    fn sync_in(&self, root: &Path, plan: &Plan, bin: &Path, state_dir: &Path) -> Result<SyncReport> {
+        hermes::sync_in(root, plan, bin, state_dir)
+    }
+    // A sandbox must never edit the user's real Hermes config.
+    fn sync_for_sandbox(&self, _root: &Path, _plan: &Plan, _bin: &Path, _state_dir: &Path) -> Result<SyncReport> {
+        bail!("Hermes keeps its hooks in the user-level config; it cannot run in a model-test sandbox")
+    }
+    fn remove_in(&self, root: &Path, state_dir: &Path) -> Result<bool> {
+        hermes::remove_in(root, state_dir)
+    }
+    fn stamp(&self, root: &Path) -> Result<Option<String>> {
+        hermes::stamp(root)
+    }
+    fn installed_binaries(&self, _root: &Path) -> Vec<String> {
+        hermes::installed_binaries()
+    }
+    // The config is the user's file; Ratchet never owns it, and it is not in the repo.
+    fn created_by_ratchet(&self, _root: &Path) -> bool {
+        false
+    }
+    fn post_sync_note(&self) -> Option<&'static str> {
+        Some(
+            "Hermes reads shell hooks only from its user-level config.yaml, so these hooks apply to every repo (they do nothing where no rules exist or Hermes was not started in the repo). Approve them on first run, or start Hermes with --accept-hooks.",
+        )
+    }
+}
+
 /// Convenience helper: full path to `id`'s hooks file under `root`.
 pub fn hooks_path(id: HarnessId, root: &Path) -> PathBuf {
     root.join(id.hooks_rel_path())
@@ -1023,9 +1084,15 @@ checks:
         assert_eq!(HarnessId::parse("gemini-cli"), Some(HarnessId::Gemini));
         assert_eq!(HarnessId::parse("github-copilot"), Some(HarnessId::Copilot));
         assert_eq!(HarnessId::parse("open-code"), Some(HarnessId::OpenCode));
+        assert_eq!(HarnessId::parse("hermes-agent"), Some(HarnessId::Hermes));
         assert_eq!(HarnessId::parse("unknown"), None);
 
-        assert_eq!(HarnessId::parse_list("all").unwrap(), HarnessId::ALL.to_vec());
+        // `all` skips the user-wide harness; naming it selects it.
+        let repo_scoped: Vec<HarnessId> = HarnessId::ALL.into_iter().filter(|id| !id.is_user_wide()).collect();
+        assert_eq!(repo_scoped.len(), 9);
+        assert_eq!(HarnessId::parse_list("all").unwrap(), repo_scoped);
+        assert_eq!(HarnessId::parse_list("all,hermes").unwrap().len(), 10);
+        assert_eq!(HarnessId::parse_list("hermes").unwrap(), vec![HarnessId::Hermes]);
         assert_eq!(
             HarnessId::parse_list("claude, agy, cursor-agent, claude").unwrap(),
             vec![HarnessId::Claude, HarnessId::Antigravity, HarnessId::Cursor]
@@ -1038,9 +1105,10 @@ checks:
     fn all_nine_adapters_sync_sandbox_inspect_and_remove_cleanly() {
         let plan = sample_plan();
         let expected_stamp = hook_stamp(&plan);
-        assert_eq!(all().len(), 9);
+        assert_eq!(all().len(), 10);
 
-        for &a in all() {
+        // Hermes writes to the user-level config: see `crate::hermes` tests.
+        for &a in all().iter().filter(|a| !a.id().is_user_wide()) {
             let id = a.id();
             let root = temp_dir(&format!("harness-{}", id.as_str()));
             let state = temp_dir(&format!("harness-state-{}", id.as_str()));
@@ -1094,7 +1162,7 @@ checks:
     tests: { match: [".env"], no_match: ["src/a.ts"] }
 "#;
         let read_plan = plan_from_bytes(read_yaml.as_bytes(), &|_| None).unwrap().plan;
-        for &a in all() {
+        for &a in all().iter().filter(|a| !a.id().is_user_wide()) {
             let id = a.id();
             let root = temp_dir(&format!("harness-read-{}", id.as_str()));
             let state = temp_dir(&format!("harness-read-state-{}", id.as_str()));
@@ -1115,6 +1183,7 @@ checks:
                 HarnessId::Copilot => assert!(text.contains("preToolUse"), "{text}"),
                 HarnessId::OpenCode => assert!(text.contains("tool.execute.before"), "{text}"),
                 HarnessId::Windsurf => assert!(text.contains("pre_read_code"), "{text}"),
+                HarnessId::Hermes => unreachable!("user-wide harness is skipped"),
             }
         }
 
@@ -1139,7 +1208,7 @@ checks:
         assert!(tool_plan.has_tool_rules());
         assert!(tool_plan.has_fail_closed());
 
-        for &a in all() {
+        for &a in all().iter().filter(|a| !a.id().is_user_wide()) {
             let id = a.id();
             let root = temp_dir(&format!("harness-tool-{}", id.as_str()));
             let state = temp_dir(&format!("harness-tool-state-{}", id.as_str()));
@@ -1162,6 +1231,7 @@ checks:
                 HarnessId::Copilot => assert!(text.contains("preToolUse"), "{text}"),
                 HarnessId::OpenCode => assert!(text.contains("tool.execute.before"), "{text}"),
                 HarnessId::Windsurf => assert!(text.contains("pre_mcp_tool_use"), "{text}"),
+                HarnessId::Hermes => unreachable!("user-wide harness is skipped"),
             }
         }
     }

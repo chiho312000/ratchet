@@ -5,6 +5,7 @@ All notable changes to Ratchet are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Hermes Agent harness (`--harness hermes`)**: enforces rules through Hermes shell hooks (`pre_tool_call` for `terminal`, `write_file`, `patch` and `read_file`; `post_tool_call`; `pre_verify` as the stop gate). Hermes has no per-repo hook file, so the entries go into the user-level `config.yaml` of the Hermes home (`$HERMES_HOME`, `~/.hermes`, or `%LOCALAPPDATA%\hermes` on Windows; default profile only) and find the repo from the payload `cwd`. `--harness all` and PATH auto-detection do not select it.
 - **Slow-hook latency observability in `ratchet doctor` and `ratchet status`**: hooks that complete without timing out yet exceed half their internal watchdog budget (`50 ms` for `PreToolUse`, `100 ms` for `SessionStart`, `250 ms` for `PostToolUse`, `500 ms` for `Stop`) — as well as `check: command` rules taking `>= 1000 ms` (or 50% of their configured `timeout`) — now record structured `slow_hook` events with `duration_ms`, zero overhead on the fast path, and optional `RATCHET_SLOW_HOOK_MS` threshold tuning (`0`/`off` to disable). `ratchet doctor` warns on recorded slow hooks (including rule attribution and JSON output) and `ratchet status` surfaces counts and max latency without affecting rule hit metrics.
 
 ## [0.1.4] - 2026-12-01

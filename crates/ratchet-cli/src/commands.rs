@@ -6317,9 +6317,18 @@ Harnesses: claude (.claude/)
         );
         let all_t = resolve_targets(&dir4, Some("all")).unwrap();
         assert_eq!(all_t.targets().len(), 9);
-        for id in HarnessId::ALL {
+        for id in HarnessId::ALL.into_iter().filter(|id| !id.is_user_wide()) {
             assert!(all_t.contains(id), "missing {id}");
         }
+        // Hermes edits a user-level file, so `all` leaves it out and naming it selects it.
+        assert!(!all_t.contains(HarnessId::Hermes));
+        assert_eq!(
+            resolve_targets(&dir4, Some("hermes")).unwrap().targets(),
+            BTreeSet::from([HarnessId::Hermes])
+        );
+        fs::write(dir4.join(".hermes.md"), "Use pnpm.
+").unwrap();
+        assert!(detect_harnesses_with_path(&dir4, None).targets().contains(&HarnessId::Hermes));
         assert!(resolve_targets(&dir4, Some("claude,bogus")).is_err());
 
         // Legacy manifest.json backwards compatibility.

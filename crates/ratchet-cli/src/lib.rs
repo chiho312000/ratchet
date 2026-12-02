@@ -120,7 +120,7 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Write hooks for detected or selected harnesses (Claude, Antigravity, Codex, Cursor, Gemini, Amp, Copilot, OpenCode, Windsurf).
+    /// Write hooks for detected or selected harnesses (Claude, Antigravity, Codex, Cursor, Gemini, Amp, Copilot, OpenCode, Windsurf; Hermes only when named, since it edits the user-level Hermes config).
     Sync {
         /// Which harness gets hooks: claude, antigravity, codex, cursor, gemini, amp, copilot, opencode, windsurf, all, or comma-separated.
         /// Default: auto-detected from existing hooks, repo markers, or PATH.

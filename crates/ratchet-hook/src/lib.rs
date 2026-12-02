@@ -23,6 +23,7 @@ pub mod codex;
 pub mod copilot;
 pub mod cursor;
 pub mod gemini;
+pub mod hermes;
 pub mod opencode;
 pub mod windsurf;
 
@@ -154,7 +155,7 @@ pub struct Options {
     pub quiet: bool,
     /// `--harness <name>`: whose payload is on stdin and whose output
     /// contract is answered (`claude`, `antigravity`, `codex`, `cursor`,
-    /// `gemini`, `amp`, `copilot`, `opencode`, `windsurf`, or aliases).
+    /// `gemini`, `amp`, `copilot`, `opencode`, `windsurf`, `hermes`, or aliases).
     pub harness: Harness,
 }
 
@@ -171,6 +172,7 @@ pub enum Harness {
     Copilot,
     OpenCode,
     Windsurf,
+    Hermes,
 }
 
 impl Harness {
@@ -186,6 +188,7 @@ impl Harness {
             HarnessId::Copilot => Self::Copilot,
             HarnessId::OpenCode => Self::OpenCode,
             HarnessId::Windsurf => Self::Windsurf,
+            HarnessId::Hermes => Self::Hermes,
         }
     }
 
@@ -201,6 +204,7 @@ impl Harness {
             Self::Copilot => HarnessId::Copilot,
             Self::OpenCode => HarnessId::OpenCode,
             Self::Windsurf => HarnessId::Windsurf,
+            Self::Hermes => HarnessId::Hermes,
         }
     }
 
@@ -250,6 +254,7 @@ fn translate_harness_output(harness: Harness, event: HookEventName, claude: &Hoo
         Harness::Copilot => copilot::translate_output(event, claude),
         Harness::OpenCode => opencode::translate_output(event, claude),
         Harness::Windsurf => windsurf::translate_output(event, claude),
+        Harness::Hermes => hermes::translate_output(event, claude),
     }
 }
 
@@ -463,6 +468,7 @@ fn parse_harness_event(harness: Harness, event: &str) -> Option<HookEventName> {
         Harness::Copilot => copilot::parse_event(event),
         Harness::OpenCode => opencode::parse_event(event),
         Harness::Windsurf => windsurf::parse_event(event),
+        Harness::Hermes => hermes::parse_event(event),
     }
 }
 
@@ -553,6 +559,7 @@ fn handle_with_entry(
         Harness::Copilot => copilot::handle_entry(event, stdin, options, arm_watchdog, started),
         Harness::OpenCode => opencode::handle_entry(event, stdin, options, arm_watchdog, started),
         Harness::Windsurf => windsurf::handle_entry(event, stdin, options, arm_watchdog, started),
+        Harness::Hermes => hermes::handle_entry(event, stdin, options, arm_watchdog, started),
     }
 }
 
